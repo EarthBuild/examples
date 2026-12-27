@@ -1,7 +1,7 @@
 VERSION 0.8
 
 node:
-    FROM node:26.13.1-alpine3.24
+    FROM node:26.15.1-alpine3.25
     # renovate: datasource=npm packageName=npm
     LET npm_version=12.2.3
     RUN \
@@ -16,7 +16,7 @@ examples:
     BUILD +examples-5
 
 examples-1:
-    FROM alpine:3.24.4
+    FROM alpine:3.25.1
     ARG TARGETARCH
     BUILD ./c+docker
     BUILD ./cpp+docker
