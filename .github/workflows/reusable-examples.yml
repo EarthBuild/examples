@@ -1,0 +1,127 @@
+name: Reusable Examples Suite
+
+on:
+  workflow_call:
+    inputs:
+      earth_image_tag:
+        description: 'Tag of ghcr.io/earthbuild/earthbuild to extract earth from (empty uses latest released earth)'
+        required: false
+        type: string
+        default: ''
+      push_images:
+        description: 'Push built example images to Docker Hub when DOCKERHUB_TOKEN is configured'
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: false
+      OTEL_EXPORTER_OTLP_HEADERS:
+        required: false
+
+permissions: {}
+
+env:
+  OTEL_SERVICE_NAME: ${{ vars.OTEL_SERVICE_NAME }}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${{ vars.OTEL_EXPORTER_OTLP_ENDPOINT }}
+  OTEL_EXPORTER_OTLP_PROTOCOL: ${{ vars.OTEL_EXPORTER_OTLP_PROTOCOL }}
+  OTEL_RESOURCE_ATTRIBUTES: ${{ vars.OTEL_RESOURCE_ATTRIBUTES != '' && format('{0},', vars.OTEL_RESOURCE_ATTRIBUTES) || '' }}${{ github.event.pull_request != null && format('vcs.repository.change.id={0},vcs.repository.change.title={1},', github.event.pull_request.number, github.event.pull_request.title) || '' }}cicd.pipeline.run.id=${{ github.run_number }},cicd.pipeline.run.url.full=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }},cicd.pipeline.name=${{ github.workflow }},vcs.revision.id=${{ github.sha }},vcs.ref.name=${{ github.ref_name }},vcs.repository.name=${{ github.repository }},user.id=${{ github.actor }}
+  OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTEL_EXPORTER_OTLP_HEADERS }}
+
+jobs:
+  examples:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - example: "+examples-1"
+            name: "Examples 1 (C, C++, Go, Elixir, Multi-repo)"
+          - example: "+examples-2"
+            name: "Examples 2 (Ruby, Rust, Scala, Multi-platform)"
+          - example: "+examples-3"
+            name: "Examples 3 (Python, Bazel, MkDocs, Zig)"
+          - example: "+examples-4"
+            name: "Examples 4 (gRPC)"
+          - example: "+examples-5"
+            name: "Examples 5 (Java, JS & Node)"
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    env:
+      FORCE_COLOR: 1
+      EXAMPLE_TARGET: ${{ matrix.example }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Load legacy iptables kernel modules
+        run: |
+          sudo modprobe ip_tables 2>/dev/null || true
+          sudo modprobe iptable_filter 2>/dev/null || true
+          sudo modprobe iptable_nat 2>/dev/null || true
+          sudo modprobe iptable_mangle 2>/dev/null || true
+      - name: Set up Docker Hub Mirrors and ulimits for Docker 29+
+        run: |
+          sudo mkdir -p /etc/docker
+          cat <<EOF | sudo tee /etc/docker/daemon.json
+          {
+            "registry-mirrors": [
+              "https://mirror.gcr.io",
+              "https://public.ecr.aws"
+            ]
+          }
+          EOF
+          for svc in docker containerd; do
+            sudo mkdir -p /etc/systemd/system/${svc}.service.d
+            printf '[Service]\nLimitNOFILE=1048576\n' | sudo tee /etc/systemd/system/${svc}.service.d/override.conf
+          done
+          sudo systemctl daemon-reload
+          sudo systemctl restart containerd
+          sudo systemctl restart docker
+      - name: Login to Docker Hub
+        if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.DOCKERHUB_TOKEN != ''
+        continue-on-error: true
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: tonistiigi/binfmt:latest
+          platforms: all
+      - name: Setup released EarthBuild
+        if: inputs.earth_image_tag == ''
+        uses: earthbuild/actions-setup@f4d20223e70dbb43b5fc08c4d857ab9cf0dbf3ae # v2.2.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Setup staging EarthBuild
+        if: inputs.earth_image_tag != ''
+        env:
+          EARTH_IMAGE_TAG: ${{ inputs.earth_image_tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$EARTH_IMAGE_TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::invalid earth_image_tag '${EARTH_IMAGE_TAG}'"
+            exit 1
+          fi
+          image="ghcr.io/earthbuild/earthbuild:${EARTH_IMAGE_TAG}"
+          docker pull "$image"
+          cid=$(docker create "$image")
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          sudo docker cp "${cid}:/usr/bin/earth" /usr/local/bin/earth
+          sudo chmod +x /usr/local/bin/earth
+          earth --version
+      - name: Configure EarthBuild to use GCR mirror
+        run: |-
+          earth config global.buildkit_additional_config "'[registry.\"docker.io\"]
+          mirrors = [\"mirror.gcr.io\", \"public.ecr.aws\"]'"
+      - name: Build ${{ matrix.example }} (non-push)
+        if: ${{ !inputs.push_images || secrets.DOCKERHUB_TOKEN == '' }}
+        run: earth --ci -P "$EXAMPLE_TARGET"
+      - name: Build ${{ matrix.example }} (push)
+        if: ${{ inputs.push_images && secrets.DOCKERHUB_TOKEN != '' }}
+        run: earth --ci --push -P "$EXAMPLE_TARGET"
+      - name: Verify multi-platform example
+        if: matrix.example == '+examples-2'
+        run: docker run --rm earthbuild/examples:multiplatform_linux_arm64 | grep aarch64

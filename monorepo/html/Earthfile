@@ -1,0 +1,8 @@
+VERSION 0.8
+FROM alpine:3.24.4
+
+WORKDIR /example-static
+
+html:
+  COPY index.html ./
+  SAVE ARTIFACT index.html

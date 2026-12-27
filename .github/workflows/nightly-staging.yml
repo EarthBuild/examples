@@ -1,0 +1,31 @@
+name: Nightly Staging
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      earth_image_tag:
+        description: 'Tag of ghcr.io/earthbuild/earthbuild to test (e.g. prerelease or an 8-char staging commit SHA)'
+        required: false
+        type: string
+        default: 'prerelease'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  examples:
+    name: Staging Examples
+    permissions:
+      contents: read
+    uses: $/.github/workflows/reusable-examples.yml
+    with:
+      earth_image_tag: ${{ inputs.earth_image_tag || 'prerelease' }}
+      push_images: false
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTEL_EXPORTER_OTLP_HEADERS }}
