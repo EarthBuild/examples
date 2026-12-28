@@ -51,6 +51,7 @@ jobs:
     env:
       FORCE_COLOR: 1
       EXAMPLE_TARGET: ${{ matrix.example }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,7 +81,7 @@ jobs:
           sudo systemctl restart containerd
           sudo systemctl restart docker
       - name: Login to Docker Hub
-        if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.DOCKERHUB_TOKEN != ''
+        if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.DOCKERHUB_TOKEN != ''
         continue-on-error: true
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -117,10 +118,10 @@ jobs:
           earth config global.buildkit_additional_config "'[registry.\"docker.io\"]
           mirrors = [\"mirror.gcr.io\", \"public.ecr.aws\"]'"
       - name: Build ${{ matrix.example }} (non-push)
-        if: ${{ !inputs.push_images || secrets.DOCKERHUB_TOKEN == '' }}
+        if: ${{ !inputs.push_images || env.DOCKERHUB_TOKEN == '' }}
         run: earth --ci -P "$EXAMPLE_TARGET"
       - name: Build ${{ matrix.example }} (push)
-        if: ${{ inputs.push_images && secrets.DOCKERHUB_TOKEN != '' }}
+        if: ${{ inputs.push_images && env.DOCKERHUB_TOKEN != '' }}
         run: earth --ci --push -P "$EXAMPLE_TARGET"
       - name: Verify multi-platform example
         if: matrix.example == '+examples-2'
