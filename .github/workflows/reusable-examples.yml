@@ -125,4 +125,6 @@ jobs:
         run: earth --ci --push -P "$EXAMPLE_TARGET"
       - name: Verify multi-platform example
         if: matrix.example == '+examples-2'
-        run: docker run --rm earthbuild/examples:multiplatform_linux_arm64 | grep aarch64
+        run: |
+          earth ./multiplatform+all
+          docker run --rm earthbuild/examples:multiplatform_linux_arm64 | grep aarch64
