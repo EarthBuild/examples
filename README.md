@@ -1,7 +1,6 @@
 # EarthBuild examples
 
 [![CI](https://github.com/EarthBuild/examples/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/EarthBuild/examples/actions/workflows/ci.yml?query=branch%3Amain)
-[![Nightly Staging](https://github.com/EarthBuild/examples/actions/workflows/nightly-staging.yml/badge.svg?branch=main)](https://github.com/EarthBuild/examples/actions/workflows/nightly-staging.yml?query=branch%3Amain)
 
 This folder contains a series of examples to help you familiarize yourself with EarthBuild.
 
