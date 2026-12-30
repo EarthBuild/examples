@@ -1,0 +1,159 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: [
+    'config:recommended',
+    'security:openssf-scorecard',
+    ':semanticCommits',
+  ],
+  configMigration: true,
+  prHourlyLimit: 0,
+  prConcurrentLimit: 1,
+  schedule: [
+    'every month',
+  ],
+  lockFileMaintenance: {
+    enabled: true,
+  },
+  npm: {
+    rangeStrategy: 'pin',
+  },
+  dockerfile: {
+    managerFilePatterns: [
+      '/Earthfile$/',
+    ],
+  },
+  customDatasources: {
+    zig: {
+      defaultRegistryUrlTemplate: 'https://ziglang.org/download/index.json',
+      format: 'json',
+      transformTemplates: [
+        '{ "releases": $.*.version[$not($contains($, "-dev"))].{"version": $} }',
+      ],
+    },
+  },
+  customManagers: [
+    {
+      customType: 'regex',
+      description: 'Update _version LETs, ARGs and ENVs in Earthfile',
+      managerFilePatterns: [
+        '/Earthfile$/',
+      ],
+      matchStrings: [
+        '#\\s*renovate:\\s*datasource=(?<datasource>[a-z-\\.]+?)(?:\\s+depName=(?<depName>.+?))?\\s+packageName=(?<packageName>.+?)(?:\\s+versioning=(?<versioning>[a-z-]+?))?\\s+(?:ENV|ARG|LET)\\s+.+?(_VERSION|_VER|_version)=(?<currentValue>.+?)\\s',
+      ],
+    },
+    {
+      customType: 'regex',
+      description: 'Update GitHub Actions runner versions',
+      managerFilePatterns: [
+        '/(^|/)\\.github/workflows/.+\\.ya?ml$/',
+      ],
+      matchStrings: [
+        '(?:runs-on|RUNS_ON):\\s*[\'"]?(?<depName>ubuntu|macos|windows)-(?<currentValue>[^\'"\\s#]+)[\'"]?',
+      ],
+      datasourceTemplate: 'github-runners',
+    },
+  ],
+  labels: [
+    'renovate',
+  ],
+  packageRules: [
+    {
+      // rule to update earthbuild/dind:alpine-* images
+      groupName: 'dind-images',
+      matchPackageNames: [
+        'earthbuild/dind',
+      ],
+      matchCurrentVersion: '/^alpine-.*/',
+      allowedVersions: '/^alpine-.*/',
+      versioning: 'regex:^(?<compatibility>.*)-(?<major>\\d+\\.\\d+)-docker-(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)-r(?<revision>\\d+)$',
+    },
+    {
+      matchManagers: [
+        'dockerfile',
+      ],
+      groupName: 'dockerfile-dependencies',
+      matchPackageNames: [
+        '!earthbuild/dind',
+      ],
+    },
+    {
+      matchManagers: [
+        'custom.regex',
+      ],
+      matchFileNames: [
+        '**/Earthfile',
+      ],
+      groupName: 'earthfile-tool-versions',
+    },
+    {
+      matchManagers: [
+        'docker-compose',
+      ],
+      groupName: 'docker-compose-dependencies',
+    },
+    {
+      matchManagers: [
+        'github-actions',
+        'custom.regex',
+      ],
+      matchFileNames: [
+        '**/.github/workflows/**',
+      ],
+      groupName: 'github-actions',
+    },
+    {
+      matchManagers: [
+        'npm',
+      ],
+      groupName: 'nodejs-dependencies',
+    },
+    {
+      matchManagers: [
+        'pip_requirements',
+        'pipenv',
+      ],
+      groupName: 'python-dependencies',
+    },
+    {
+      matchManagers: [
+        'bundler',
+      ],
+      groupName: 'ruby-dependencies',
+    },
+    {
+      matchManagers: [
+        'gomod',
+      ],
+      groupName: 'go-dependencies',
+    },
+    {
+      // Internal local replace module in go-monorepo
+      matchManagers: [
+        'gomod',
+      ],
+      matchPackageNames: [
+        'github.com/EarthBuild/examples/**',
+      ],
+      enabled: false,
+    },
+    {
+      matchManagers: [
+        'gradle',
+        'maven',
+        'sbt',
+        'leiningen',
+      ],
+      groupName: 'jvm-dependencies',
+    },
+    {
+      matchManagers: [
+        'cargo',
+        'bazel-module',
+        'nuget',
+        'mix',
+      ],
+      groupName: 'other-ecosystem-dependencies',
+    },
+  ],
+}

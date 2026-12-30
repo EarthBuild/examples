@@ -1,0 +1,10 @@
+/go/build/
+.env
+.arg
+.secret
+.vscode
+.idea
+.tmp-earth-out*
+.DS_Store
+**/node_modules
+.gradle
